@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Admin Dashboard | MallNet{% endblock %}
+{% block content %}
+<div class="dashboard-head"><div><div class="eyebrow">ADMINISTRATOR / CONTROL CENTER</div><h1>Device <span class="cyan">registry.</span></h1><p>Review and manage visitor Wi-Fi registration requests.</p></div><div class="live-tag"><i class="pulse"></i> DATABASE CONNECTED</div></div>
+<div class="stats"><div class="stat"><small>TOTAL DEVICES</small><strong>{{ stats.total }}</strong><span>All records</span></div><div class="stat"><small>PENDING</small><strong>{{ stats.pending }}</strong><span>Awaiting review</span></div><div class="stat"><small>APPROVED</small><strong>{{ stats.approved }}</strong><span>Accepted requests</span></div><div class="stat"><small>REJECTED</small><strong>{{ stats.rejected }}</strong><span>Declined requests</span></div></div>
+<section class="panel table-panel"><div class="table-head"><div><div class="eyebrow">MAC REGISTRY / RECORDS</div><h2>Device requests</h2></div><input id="tableSearch" class="search-input" placeholder="Search visitor, device, MAC..."></div>
+<div class="table-scroll"><table id="deviceTable"><thead><tr><th>VISITOR / DEVICE</th><th>MAC ADDRESS</th><th>SUBMITTED</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
+{% for d in devices %}<tr><td><b>{{ d.visitor_name }}</b><small>{{ d.device_name }}</small></td><td class="mono">{{ d.mac_address }}</td><td>{{ d.created_at }}</td><td><span class="status {{ d.status|lower }}">{{ d.status }}</span></td><td class="actions-cell">
+{% if d.status != 'Approved' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='approve') }}"><button class="mini-btn approve">Approve</button></form>{% endif %}
+{% if d.status != 'Rejected' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='reject') }}"><button class="mini-btn reject">Reject</button></form>{% endif %}
+<form method="post" action="{{ url_for('update_device', device_id=d.id, action='delete') }}" onsubmit="return confirm('Delete this device record?')"><button class="mini-btn delete">Delete</button></form>
+</td></tr>{% else %}<tr><td colspan="5" class="empty">No device registrations yet. Submit a test request from the Visitor Portal.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<div class="notice"><b>ACCESS CONTROL NOTE</b><span>Approval updates this prototype's registry. Enforcing Wi-Fi access requires integration with the mall's network access controller or compatible gateway.</span></div>
+{% endblock %}
+{% block scripts %}<script>document.getElementById('tableSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#deviceTable tbody tr').forEach(r=>r.style.display=r.innerText.toLowerCase().includes(q)?'':'none')});</script>{% endblock %}

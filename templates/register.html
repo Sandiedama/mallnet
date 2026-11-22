@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Register Device | MallNet{% endblock %}
+{% block content %}
+<div class="page-title"><div class="eyebrow">VISITOR PORTAL / NEW REQUEST</div><h1>Register your <span class="cyan">device.</span></h1><p>Submit your device information for the mall public Wi-Fi registration process.</p></div>
+<div class="form-layout"><aside class="panel side-panel"><div class="big-icon">⌘</div><h3>Device registration</h3><p>Your request will be saved with a Pending status until an administrator reviews it.</p><div class="mini-flow"><span>01&nbsp; SUBMIT DETAILS</span><span>02&nbsp; ADMIN REVIEW</span><span>03&nbsp; STATUS UPDATE</span></div></aside>
+<form class="panel form-panel" method="post">
+ <label>VISITOR NAME<input name="visitor_name" maxlength="80" placeholder="e.g. Alex Morgan" required></label>
+ <label>DEVICE NAME<input name="device_name" maxlength="80" placeholder="e.g. Samsung Galaxy / Laptop" required></label>
+ <label>MAC ADDRESS<input name="mac_address" id="macInput" placeholder="AA:BB:CC:11:22:33" required pattern="([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"><small>Enter the Wi-Fi MAC address shown in your device settings.</small></label>
+ <button class="btn primary full" type="submit">Submit registration ↗</button>
+ <p class="fineprint">Use a demonstration MAC address if this is a classroom prototype. A normal browser cannot automatically read a device's MAC address.</p>
+</form></div>
+{% endblock %}

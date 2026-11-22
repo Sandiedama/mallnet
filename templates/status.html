@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Check Status | MallNet{% endblock %}
+{% block content %}
+<div class="page-title"><div class="eyebrow">VISITOR PORTAL / REQUEST TRACKING</div><h1>Check request <span class="cyan">status.</span></h1><p>Enter the MAC address used during registration.</p></div>
+<form class="panel search-form" method="get"><label>MAC ADDRESS<input name="mac" value="{{ mac }}" placeholder="AA:BB:CC:11:22:33" required></label><button class="btn primary">Search status</button></form>
+{% if mac %}
+ <section class="panel result-panel">{% if result %}<div class="result-top"><div><div class="eyebrow">REGISTRATION RECORD</div><h2>{{ result.device_name }}</h2></div><span class="status {{ result.status|lower }}">{{ result.status }}</span></div><div class="detail-grid"><div><small>VISITOR</small><b>{{ result.visitor_name }}</b></div><div><small>MAC ADDRESS</small><b class="mono">{{ result.mac_address }}</b></div><div><small>SUBMITTED</small><b>{{ result.created_at }}</b></div><div><small>LAST REVIEWED</small><b>{{ result.reviewed_at or 'Awaiting review' }}</b></div></div>{% else %}<h3>No matching registration found</h3><p>Check the MAC address and try again.</p>{% endif %}</section>
+{% endif %}
+{% endblock %}
