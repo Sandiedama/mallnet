@@ -1,20 +1,29 @@
-{% extends "base.html" %}{% block title %}MallNet | Network Overview{% endblock %}
+{% extends "base.html" %}
+{% block title %}MallNet | Public Wi-Fi Access{% endblock %}
 {% block content %}
 <section class="hero">
- <div><div class="eyebrow">SHOPPING MALL CONNECTIVITY / ACCESS CONTROL</div><h1>Manage public Wi-Fi.<br><span class="cyan">Know every device.</span></h1>
- <p class="lead">A centralized MAC address registration portal for organizing visitor device requests and administrator approvals.</p>
- <div class="actions"><a class="btn primary" href="{{ url_for('register') }}">＋ Register a device</a><a class="btn ghost" href="{{ url_for('check_status') }}">Track registration →</a></div></div>
- <div class="signal-card"><div class="signal-head"><span>NETWORK STATUS</span><b><i class="pulse"></i> OPERATIONAL</b></div><div class="orb"><div class="orb-inner"><span> MALL </span><strong>WIFI</strong><small>ACCESS NODE</small></div></div><div class="signal-foot"><span>ACCESS MANAGEMENT</span><span>MAC REGISTRY</span></div></div>
+  <div class="hero-copy">
+    <div class="eyebrow"><span class="eyebrow-line"></span> PUBLIC WI-FI · DEVICE MANAGEMENT</div>
+    <h1>A simpler way to<br><span>manage device access.</span></h1>
+    <p class="hero-description">Register your device, submit an access request, and keep track of its review status — all in one place.</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href="{{ url_for('register') }}">Register a device <span>↗</span></a>
+      <a class="button button-secondary" href="{{ url_for('check_status') }}">Check request status <span>→</span></a>
+    </div>
+    <div class="hero-footnote"><span class="shield-icon">✓</span> A straightforward registration process for mall visitors.</div>
+  </div>
+  <div class="hero-visual">
+    <div class="visual-topline"><span>ACCESS OVERVIEW</span><span class="visual-live"><i></i> ONLINE</span></div>
+    <div class="visual-center">
+      <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+      <div class="access-icon"><span class="wifi-mark">⌁</span><strong>Wi-Fi</strong><small>ACCESS PORTAL</small></div>
+      <span class="orbit-point point-one"></span><span class="orbit-point point-two"></span><span class="orbit-point point-three"></span>
+    </div>
+    <div class="visual-bottom">
+      <div><span class="visual-metric-label">REGISTRATION</span><strong>Device requests</strong></div>
+      <div><span class="visual-metric-label">REVIEW</span><strong>Admin approval</strong></div>
+    </div>
+    <div class="visual-decoration">MALLNET / 01</div>
+  </div>
 </section>
-<section class="section-head"><div><div class="eyebrow">01 / NETWORK TOPOLOGY</div><h2>Registration flow</h2></div><p>Conceptual view of how device requests are processed.</p></section>
-<section class="topology">
- <div class="node"><span class="node-icon">◎</span><b>INTERNET</b><small>Public connectivity</small></div><div class="connector"><span></span></div>
- <div class="node"><span class="node-icon">▣</span><b>MALL NETWORK</b><small>Public Wi-Fi service</small></div><div class="connector"><span></span></div>
- <div class="node highlight"><span class="node-icon">⌘</span><b>MAC REGISTRY</b><small>Registration & approval</small></div>
- <div class="branch"><div class="branch-line"></div><div class="clients">
-  <div class="client"><span>▯</span><b>SMARTPHONE</b><small>Visitor device</small></div><div class="client"><span>▱</span><b>LAPTOP</b><small>Visitor device</small></div><div class="client"><span>▭</span><b>TABLET</b><small>Visitor device</small></div>
- </div></div>
-</section>
-<section class="info-grid"><article class="panel"><div class="eyebrow">VISITOR PORTAL</div><h3>Submit device details</h3><p>Visitors enter their name, device name, and MAC address to create a registration request.</p><a href="{{ url_for('register') }}" class="text-link">Open registration →</a></article><article class="panel"><div class="eyebrow">ADMIN CONTROL</div><h3>Review access requests</h3><p>Administrators review submitted records and set each request to Approved or Rejected.</p><a href="{{ url_for('admin_login') }}" class="text-link">Open admin login →</a></article></section>
-<div class="notice"><b>PROJECT PROTOTYPE</b><span>This website demonstrates registration records and approval workflow. It does not itself connect to or enforce access on a physical mall Wi-Fi network.</span></div>
 {% endblock %}

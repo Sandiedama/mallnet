@@ -1,2 +1,8 @@
-{% extends "base.html" %}{% block title %}Admin Login | MallNet{% endblock %}
-{% block content %}<div class="login-wrap"><div class="panel login-panel"><div class="big-icon">⌘</div><div class="eyebrow">RESTRICTED AREA / ADMINISTRATOR</div><h1>Admin <span class="cyan">access.</span></h1><p>Sign in to review device registration requests.</p><form method="post"><label>USERNAME<input name="username" autocomplete="username" required></label><label>PASSWORD<input type="password" name="password" autocomplete="current-password" required></label><button class="btn primary full">Sign in →</button></form><div class="demo-credentials">DEMO LOGIN <b>admin</b> / <b>mallwifi123</b></div></div></div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Admin Login | MallNet{% endblock %}
+{% block content %}
+<div class="login-layout">
+  <div class="login-intro"><div class="eyebrow"><span class="eyebrow-line"></span> ADMINISTRATOR WORKSPACE</div><h1>Welcome<br>back<span>.</span></h1><p>Sign in to review device registrations and manage visitor access requests.</p><div class="login-caption"><span class="login-caption-icon">⌘</span><span><strong>Centralized device registry</strong><small>One place to review and manage requests.</small></span></div></div>
+  <div class="login-card"><div class="login-card-mark"><span class="brand-symbol"><span></span><span></span><span></span></span></div><div class="eyebrow">SECURE SIGN IN</div><h2>Admin access</h2><p>Enter your administrator credentials to continue.</p><form method="post"><label for="username">Username<input id="username" name="username" autocomplete="username" placeholder="Enter username" required></label><label for="password">Password<input id="password" type="password" name="password" autocomplete="current-password" placeholder="Enter password" required></label><button class="button button-primary button-wide" type="submit">Sign in <span>→</span></button></form><div class="login-foot"><span class="login-lock">▣</span> Authorized administrators only</div></div>
+</div>
+{% endblock %}

@@ -1,15 +1,32 @@
-{% extends "base.html" %}{% block title %}Admin Dashboard | MallNet{% endblock %}
+{% extends "base.html" %}
+{% block title %}Admin Dashboard | MallNet{% endblock %}
 {% block content %}
-<div class="dashboard-head"><div><div class="eyebrow">ADMINISTRATOR / CONTROL CENTER</div><h1>Device <span class="cyan">registry.</span></h1><p>Review and manage visitor Wi-Fi registration requests.</p></div><div class="live-tag"><i class="pulse"></i> DATABASE CONNECTED</div></div>
-<div class="stats"><div class="stat"><small>TOTAL DEVICES</small><strong>{{ stats.total }}</strong><span>All records</span></div><div class="stat"><small>PENDING</small><strong>{{ stats.pending }}</strong><span>Awaiting review</span></div><div class="stat"><small>APPROVED</small><strong>{{ stats.approved }}</strong><span>Accepted requests</span></div><div class="stat"><small>REJECTED</small><strong>{{ stats.rejected }}</strong><span>Declined requests</span></div></div>
-<section class="panel table-panel"><div class="table-head"><div><div class="eyebrow">MAC REGISTRY / RECORDS</div><h2>Device requests</h2></div><input id="tableSearch" class="search-input" placeholder="Search visitor, device, MAC..."></div>
-<div class="table-scroll"><table id="deviceTable"><thead><tr><th>VISITOR / DEVICE</th><th>MAC ADDRESS</th><th>SUBMITTED</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
-{% for d in devices %}<tr><td><b>{{ d.visitor_name }}</b><small>{{ d.device_name }}</small></td><td class="mono">{{ d.mac_address }}</td><td>{{ d.created_at }}</td><td><span class="status {{ d.status|lower }}">{{ d.status }}</span></td><td class="actions-cell">
-{% if d.status != 'Approved' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='approve') }}"><button class="mini-btn approve">Approve</button></form>{% endif %}
-{% if d.status != 'Rejected' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='reject') }}"><button class="mini-btn reject">Reject</button></form>{% endif %}
-<form method="post" action="{{ url_for('update_device', device_id=d.id, action='delete') }}" onsubmit="return confirm('Delete this device record?')"><button class="mini-btn delete">Delete</button></form>
-</td></tr>{% else %}<tr><td colspan="5" class="empty">No device registrations yet. Submit a test request from the Visitor Portal.</td></tr>{% endfor %}
-</tbody></table></div></section>
-<div class="notice"><b>ACCESS CONTROL NOTE</b><span>Approval updates this prototype's registry. Enforcing Wi-Fi access requires integration with the mall's network access controller or compatible gateway.</span></div>
+<div class="dashboard-titlebar"><div><div class="eyebrow"><span class="eyebrow-line"></span> ADMINISTRATOR / OVERVIEW</div><h1>Device registry<span>.</span></h1><p>Review incoming requests and manage registered visitor devices.</p></div><div class="dashboard-date"><span class="online-dot"></span> DATABASE CONNECTED</div></div>
+<div class="stats-grid">
+  <article class="stat-card stat-total"><div class="stat-top"><span>TOTAL DEVICES</span><span class="stat-symbol">▤</span></div><strong>{{ stats.total }}</strong><small>All submitted records</small></article>
+  <article class="stat-card"><div class="stat-top"><span>PENDING</span><span class="stat-symbol amber">◷</span></div><strong>{{ stats.pending }}</strong><small>Awaiting review</small></article>
+  <article class="stat-card"><div class="stat-top"><span>APPROVED</span><span class="stat-symbol green">✓</span></div><strong>{{ stats.approved }}</strong><small>Accepted requests</small></article>
+  <article class="stat-card"><div class="stat-top"><span>REJECTED</span><span class="stat-symbol red">×</span></div><strong>{{ stats.rejected }}</strong><small>Declined requests</small></article>
+</div>
+<section class="registry-card">
+  <div class="registry-heading"><div><div class="eyebrow">REGISTRATION MANAGEMENT</div><h2>Device requests</h2><p>View and update visitor registration records.</p></div><div class="registry-tools"><label class="table-search"><span>⌕</span><input id="tableSearch" placeholder="Search records..." aria-label="Search records"></label><span class="record-count">{{ devices|length }} RECORDS</span></div></div>
+  <div class="table-wrap"><table id="deviceTable"><thead><tr><th>VISITOR / DEVICE</th><th>MAC ADDRESS</th><th>SUBMITTED</th><th>STATUS</th><th class="action-heading">ACTIONS</th></tr></thead><tbody>
+  {% for d in devices %}
+  <tr>
+    <td><div class="visitor-cell"><span class="visitor-avatar">{{ d.visitor_name[:1]|upper }}</span><span><strong>{{ d.visitor_name }}</strong><small>{{ d.device_name }}</small></span></div></td>
+    <td class="mono">{{ d.mac_address }}</td><td class="date-cell">{{ d.created_at }}</td>
+    <td><span class="status-badge {{ d.status|lower }}"><i></i>{{ d.status }}</span></td>
+    <td><div class="row-actions">
+      {% if d.status != 'Approved' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='approve') }}"><button class="action-button approve-action" title="Approve request">Approve</button></form>{% endif %}
+      {% if d.status != 'Rejected' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='reject') }}"><button class="action-button reject-action" title="Reject request">Reject</button></form>{% endif %}
+      <form method="post" action="{{ url_for('update_device', device_id=d.id, action='delete') }}" onsubmit="return confirm('Delete this device record?')"><button class="action-button delete-action" title="Delete record">Delete</button></form>
+    </div></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5"><div class="empty-state"><span>▤</span><strong>No registrations yet</strong><small>New visitor requests will appear here.</small></div></td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  <div class="registry-footer"><span>Showing device registration records</span><span>Changes are reflected in the visitor status lookup.</span></div>
+</section>
+<div class="prototype-note"><span class="note-icon">i</span><p><strong>Prototype note</strong> Approval updates the registration record only. Enforcing Wi-Fi access requires integration with a compatible network controller or gateway.</p></div>
 {% endblock %}
-{% block scripts %}<script>document.getElementById('tableSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#deviceTable tbody tr').forEach(r=>r.style.display=r.innerText.toLowerCase().includes(q)?'':'none')});</script>{% endblock %}
