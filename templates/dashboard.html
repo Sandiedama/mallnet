@@ -1,12 +1,15 @@
 
 {% extends "base.html" %}
+
 {% block title %}Network Overview | MallNet{% endblock %}
+
 {% block content %}
 <div class="dashboard-topbar">
   <div>
     <div class="admin-breadcrumb">NETWORK / OVERVIEW</div>
     <h1>Network Overview</h1>
   </div>
+
   <div class="topbar-meta">
     <span class="system-pill"><i></i> Monitoring active</span>
     <time id="dashboardClock" class="dashboard-clock">--:--:--</time>
@@ -23,36 +26,58 @@
 
 <section class="stats-grid admin-stats" aria-label="Registration statistics">
   <article class="stat-card">
-    <div class="stat-top"><span>TOTAL DEVICES</span><span class="stat-symbol">▤</span></div>
+    <div class="stat-top">
+      <span>TOTAL DEVICES</span>
+      <span class="stat-symbol">▤</span>
+    </div>
     <strong>{{ stats.total }}</strong>
     <small>Registered devices</small>
   </article>
+
   <article class="stat-card">
-    <div class="stat-top"><span>APPROVED</span><span class="stat-symbol green">●</span></div>
+    <div class="stat-top">
+      <span>APPROVED</span>
+      <span class="stat-symbol green">●</span>
+    </div>
     <strong>{{ stats.approved }}</strong>
     <small>Authorized records</small>
   </article>
+
   <article class="stat-card">
-    <div class="stat-top"><span>PENDING</span><span class="stat-symbol amber">●</span></div>
+    <div class="stat-top">
+      <span>PENDING</span>
+      <span class="stat-symbol amber">●</span>
+    </div>
     <strong>{{ stats.pending }}</strong>
     <small>Awaiting review</small>
   </article>
+
   <article class="stat-card">
-    <div class="stat-top"><span>REJECTED</span><span class="stat-symbol red">●</span></div>
+    <div class="stat-top">
+      <span>REJECTED</span>
+      <span class="stat-symbol red">●</span>
+    </div>
     <strong>{{ stats.rejected }}</strong>
     <small>Rejected records</small>
   </article>
 </section>
 
-<section class="network-grid" id="network-monitoring">
+<section
+  class="network-grid"
+  id="network-monitoring"
+  data-endpoint="{{ url_for('api_network_overview') }}"
+>
   <article class="admin-card live-card">
     <div class="card-heading">
       <div>
         <h2>Live Connected Devices</h2>
         <p>Clients currently observed by the Network Agent</p>
       </div>
+
       <span class="live-count">
-        <i></i><strong id="connectedCount">{{ stats.connected }}</strong> ONLINE
+        <i></i>
+        <strong id="connectedCount">{{ stats.connected }}</strong>
+        ONLINE
       </span>
     </div>
 
@@ -60,10 +85,12 @@
       {% for device in live_devices %}
       <div class="live-device-row">
         <span class="device-indicator"><i></i></span>
+
         <span class="live-device-info">
           <strong>{{ device.hostname or 'Unknown device' }}</strong>
           <small>{{ device.mac_address }}</small>
         </span>
+
         <span class="connection-state">Connected</span>
         <time>{{ device.occurred_at }}</time>
       </div>
@@ -87,17 +114,24 @@
         <h2>Recent Network Events</h2>
         <p>Latest connection activity</p>
       </div>
-      <span class="event-refresh" id="lastUpdated">LIVE · 5S REFRESH</span>
+
+      <span class="event-refresh" id="lastUpdated">
+        LIVE · 5S REFRESH
+      </span>
     </div>
 
     <div class="event-list" id="recentEventList">
       {% for event in recent_events %}
       <div class="event-row">
         <span class="event-icon {{ event.event }}"><i></i></span>
+
         <span class="event-info">
           <strong>{{ event.event|title }}</strong>
-          <small>{{ event.hostname or event.mac_address }} · {{ event.mac_address }}</small>
+          <small>
+            {{ event.hostname or event.mac_address }} · {{ event.mac_address }}
+          </small>
         </span>
+
         <time>{{ event.occurred_at }}</time>
       </div>
       {% else %}
@@ -121,9 +155,16 @@
     <div class="registry-tools">
       <label class="table-search">
         <span>⌕</span>
-        <input id="tableSearch" placeholder="Search records..." aria-label="Search records">
+        <input
+          id="tableSearch"
+          placeholder="Search records..."
+          aria-label="Search records"
+        >
       </label>
-      <a class="admin-primary-button" href="{{ url_for('register') }}">＋ Register Device</a>
+
+      <a class="admin-primary-button" href="{{ url_for('register') }}">
+        ＋ Register Device
+      </a>
     </div>
   </div>
 
@@ -138,45 +179,69 @@
           <th>ACTIONS</th>
         </tr>
       </thead>
+
       <tbody>
         {% for d in devices %}
         <tr>
           <td>
             <div class="visitor-cell">
-              <span class="visitor-avatar">{{ d.visitor_name[:1]|upper }}</span>
+              <span class="visitor-avatar">
+                {{ d.visitor_name[:1]|upper }}
+              </span>
+
               <span>
                 <strong>{{ d.visitor_name }}</strong>
                 <small>{{ d.device_name }}</small>
               </span>
             </div>
           </td>
+
           <td class="mono">{{ d.mac_address }}</td>
           <td class="date-cell">{{ d.created_at }}</td>
+
           <td>
             <span class="status-badge {{ d.status|lower }}">
               <i></i>{{ d.status }}
             </span>
           </td>
+
           <td>
             <div class="row-actions">
               {% if d.status != 'Approved' %}
-              <form method="post" action="{{ url_for('update_device', device_id=d.id, action='approve') }}">
-                <button class="action-button approve-action">Approve</button>
+              <form
+                method="post"
+                action="{{ url_for('update_device', device_id=d.id, action='approve') }}"
+              >
+                <button class="action-button approve-action">
+                  Approve
+                </button>
               </form>
               {% endif %}
 
               {% if d.status != 'Rejected' %}
-              <form method="post" action="{{ url_for('update_device', device_id=d.id, action='reject') }}">
-                <button class="action-button reject-action">Reject</button>
+              <form
+                method="post"
+                action="{{ url_for('update_device', device_id=d.id, action='reject') }}"
+              >
+                <button class="action-button reject-action">
+                  Reject
+                </button>
               </form>
               {% endif %}
 
-              <form method="post" action="{{ url_for('update_device', device_id=d.id, action='delete') }}" onsubmit="return confirm('Delete this device record?')">
-                <button class="action-button delete-action">Delete</button>
+              <form
+                method="post"
+                action="{{ url_for('update_device', device_id=d.id, action='delete') }}"
+                onsubmit="return confirm('Delete this device record?')"
+              >
+                <button class="action-button delete-action">
+                  Delete
+                </button>
               </form>
             </div>
           </td>
         </tr>
+
         {% else %}
         <tr>
           <td colspan="5">
@@ -193,7 +258,9 @@
 
   <div class="registry-footer">
     <span>{{ devices|length }} REGISTRATION RECORDS</span>
-    <span>Approval updates registration status; network enforcement requires compatible infrastructure.</span>
+    <span>
+      Approval updates registration status; network enforcement requires compatible infrastructure.
+    </span>
   </div>
 </section>
 {% endblock %}
@@ -201,7 +268,9 @@
 {% block scripts %}
 <script>
 (() => {
-  const endpoint = {{ url_for('api_network_overview')|tojson }};
+  const monitoringSection = document.getElementById('network-monitoring');
+  const endpoint = monitoringSection.dataset.endpoint;
+
   const liveList = document.getElementById('liveDeviceList');
   const eventList = document.getElementById('recentEventList');
   const count = document.getElementById('connectedCount');
@@ -210,105 +279,141 @@
 
   const formatTime = (value) => {
     if (!value) return '—';
+
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleString();
   };
 
   function renderLive(devices) {
     count.textContent = devices.length;
 
     if (!devices.length) {
-      liveList.innerHTML = '<div class="network-empty"><span>⌁</span><strong>No connected devices detected</strong><small>Devices will appear here when the Network Agent detects a connection.</small></div>';
+      liveList.innerHTML = `
+        <div class="network-empty">
+          <span>⌁</span>
+          <strong>No connected devices detected</strong>
+          <small>
+            Devices will appear here when the Network Agent detects a connection.
+          </small>
+        </div>
+      `;
       return;
     }
 
-    liveList.replaceChildren(...devices.map((device) => {
-      const row = document.createElement('div');
-      row.className = 'live-device-row';
+    liveList.replaceChildren(
+      ...devices.map((device) => {
+        const row = document.createElement('div');
+        row.className = 'live-device-row';
 
-      const indicator = document.createElement('span');
-      indicator.className = 'device-indicator';
-      indicator.innerHTML = '<i></i>';
+        const indicator = document.createElement('span');
+        indicator.className = 'device-indicator';
+        indicator.innerHTML = '<i></i>';
 
-      const info = document.createElement('span');
-      info.className = 'live-device-info';
+        const info = document.createElement('span');
+        info.className = 'live-device-info';
 
-      const name = document.createElement('strong');
-      name.textContent = device.hostname || 'Unknown device';
+        const name = document.createElement('strong');
+        name.textContent = device.hostname || 'Unknown device';
 
-      const mac = document.createElement('small');
-      mac.textContent = device.mac_address;
+        const mac = document.createElement('small');
+        mac.textContent = device.mac_address;
 
-      info.append(name, mac);
+        info.append(name, mac);
 
-      const state = document.createElement('span');
-      state.className = 'connection-state';
-      state.textContent = 'Connected';
+        const state = document.createElement('span');
+        state.className = 'connection-state';
+        state.textContent = 'Connected';
 
-      const time = document.createElement('time');
-      time.textContent = formatTime(device.occurred_at);
+        const time = document.createElement('time');
+        time.textContent = formatTime(device.occurred_at);
 
-      row.append(indicator, info, state, time);
-      return row;
-    }));
+        row.append(indicator, info, state, time);
+
+        return row;
+      })
+    );
   }
 
   function renderEvents(events) {
     if (!events.length) {
-      eventList.innerHTML = '<div class="network-empty compact"><strong>No network events yet</strong><small>Connection history will appear here.</small></div>';
+      eventList.innerHTML = `
+        <div class="network-empty compact">
+          <strong>No network events yet</strong>
+          <small>Connection history will appear here.</small>
+        </div>
+      `;
       return;
     }
 
-    eventList.replaceChildren(...events.map((event) => {
-      const row = document.createElement('div');
-      row.className = 'event-row';
+    eventList.replaceChildren(
+      ...events.map((event) => {
+        const row = document.createElement('div');
+        row.className = 'event-row';
 
-      const icon = document.createElement('span');
-      icon.className = 'event-icon ' + (event.event === 'connected' ? 'connected' : 'disconnected');
-      icon.innerHTML = '<i></i>';
+        const icon = document.createElement('span');
+        icon.className =
+          'event-icon ' +
+          (event.event === 'connected' ? 'connected' : 'disconnected');
+        icon.innerHTML = '<i></i>';
 
-      const info = document.createElement('span');
-      info.className = 'event-info';
+        const info = document.createElement('span');
+        info.className = 'event-info';
 
-      const title = document.createElement('strong');
-      title.textContent = event.event === 'connected' ? 'Connected' : 'Disconnected';
+        const title = document.createElement('strong');
+        title.textContent =
+          event.event === 'connected' ? 'Connected' : 'Disconnected';
 
-      const detail = document.createElement('small');
-      detail.textContent = (event.hostname || event.mac_address) + ' · ' + event.mac_address;
+        const detail = document.createElement('small');
+        detail.textContent =
+          (event.hostname || event.mac_address) +
+          ' · ' +
+          event.mac_address;
 
-      info.append(title, detail);
+        info.append(title, detail);
 
-      const time = document.createElement('time');
-      time.textContent = formatTime(event.occurred_at);
+        const time = document.createElement('time');
+        time.textContent = formatTime(event.occurred_at);
 
-      row.append(icon, info, time);
-      return row;
-    }));
+        row.append(icon, info, time);
+
+        return row;
+      })
+    );
   }
 
   async function refreshNetwork() {
     try {
       const response = await fetch(endpoint, {
-        headers: { 'Accept': 'application/json' },
+        headers: {
+          Accept: 'application/json'
+        },
         cache: 'no-store'
       });
 
-      if (!response.ok) throw new Error('Network overview request failed');
+      if (!response.ok) {
+        throw new Error('Network overview request failed');
+      }
 
       const data = await response.json();
 
       renderLive(data.live_devices || []);
       renderEvents(data.recent_events || []);
 
-      updated.textContent = 'UPDATED ' + new Date().toLocaleTimeString();
+      updated.textContent =
+        'UPDATED ' + new Date().toLocaleTimeString();
+
     } catch (error) {
+      console.error('Network refresh error:', error);
       updated.textContent = 'UPDATE FAILED';
     }
   }
 
-  const tick = () => {
+  function tick() {
     clock.textContent = new Date().toLocaleTimeString();
-  };
+  }
 
   tick();
   refreshNetwork();

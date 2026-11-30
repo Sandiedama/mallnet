@@ -295,8 +295,6 @@ tbody tr:hover { background: #fbfcfe; }
   .result-details { grid-template-columns: 1fr; }
   .record-count { font-size: 7px; }
 }
-<<<<<<< HEAD
-=======
 
 
 /* ==========================================
@@ -657,4 +655,3 @@ input, .table-search { border-radius: 7px; }
   .admin-nav a:hover,
   .admin-nav a.active { color: #fff; background: rgba(74, 123, 222, .2); }
 }
->>>>>>> 6d18c64 (Add network monitoring agent and update dashboard)
