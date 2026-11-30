@@ -1,12 +1,105 @@
-{% extends "base.html" %}{% block title %}Register Device | MallNet{% endblock %}
+
+{% extends "base.html" %}
+{% block title %}Register Device | MallNet{% endblock %}
+
 {% block content %}
-<div class="page-title"><div class="eyebrow">VISITOR PORTAL / NEW REQUEST</div><h1>Register your <span class="cyan">device.</span></h1><p>Submit your device information for the mall public Wi-Fi registration process.</p></div>
-<div class="form-layout"><aside class="panel side-panel"><div class="big-icon">⌘</div><h3>Device registration</h3><p>Your request will be saved with a Pending status until an administrator reviews it.</p><div class="mini-flow"><span>01&nbsp; SUBMIT DETAILS</span><span>02&nbsp; ADMIN REVIEW</span><span>03&nbsp; STATUS UPDATE</span></div></aside>
-<form class="panel form-panel" method="post">
- <label>VISITOR NAME<input name="visitor_name" maxlength="80" placeholder="e.g. Alex Morgan" required></label>
- <label>DEVICE NAME<input name="device_name" maxlength="80" placeholder="e.g. Samsung Galaxy / Laptop" required></label>
- <label>MAC ADDRESS<input name="mac_address" id="macInput" placeholder="AA:BB:CC:11:22:33" required pattern="([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"><small>Enter the Wi-Fi MAC address shown in your device settings.</small></label>
- <button class="btn primary full" type="submit">Submit registration ↗</button>
- <p class="fineprint">Use a demonstration MAC address if this is a classroom prototype. A normal browser cannot automatically read a device's MAC address.</p>
-</form></div>
+<div class="page-intro">
+  <div class="eyebrow">
+    <span class="eyebrow-line"></span>
+    VISITOR PORTAL / NEW REQUEST
+  </div>
+  <h1>Register your device<span>.</span></h1>
+  <p>Submit your device information to request access to the mall's public Wi-Fi.</p>
+</div>
+
+<div class="form-layout">
+  <aside class="form-aside">
+    <div class="aside-icon">⌁</div>
+    <div class="eyebrow">BEFORE YOU BEGIN</div>
+    <h2>Have your device details ready.</h2>
+    <p>
+      Your device MAC address will be detected automatically when
+      you access this portal through the MallNet Wi-Fi.
+    </p>
+
+    <div class="aside-divider"></div>
+
+    <div class="process-list">
+      <div><span>01</span><b>Submit details</b></div>
+      <div><span>02</span><b>Wait for review</b></div>
+      <div><span>03</span><b>Check your status</b></div>
+    </div>
+
+    <div class="aside-tip">
+      <span>i</span>
+      <p>Make sure your device is connected to the MallNet Wi-Fi while registering.</p>
+    </div>
+  </aside>
+
+  <form
+    class="form-card"
+    method="post"
+    id="registerForm"
+    data-detect-url="{{ url_for('api_detect_device') }}"
+  >
+    <div class="form-card-heading">
+      <div>
+        <div class="eyebrow">DEVICE INFORMATION</div>
+        <h2>Registration details</h2>
+      </div>
+      <span class="required-note">* Required fields</span>
+    </div>
+
+    <label for="visitorName">
+      Visitor name <span>*</span>
+      <input
+        id="visitorName"
+        name="visitor_name"
+        maxlength="80"
+        placeholder="Enter your full name"
+        autocomplete="name"
+        required
+      >
+    </label>
+
+    <label for="deviceName">
+      Device name <span>*</span>
+      <input
+        id="deviceName"
+        name="device_name"
+        maxlength="80"
+        placeholder="e.g. iPhone 15, MacBook Air"
+        required
+      >
+    </label>
+
+    <label for="macInput">
+      Wi-Fi MAC address <span>*</span>
+      <input
+        id="macInput"
+        name="mac_address"
+        value="{{ detected_mac }}"
+        placeholder="Detecting your device..."
+        readonly
+        required
+        autocomplete="off"
+      >
+      <small id="macDetectionStatus" role="status" aria-live="polite">
+        Detecting your device on the MallNet network...
+      </small>
+    </label>
+
+    <div class="form-actions">
+      <button
+        class="button button-primary button-wide"
+        type="submit"
+        id="registerSubmit"
+        disabled
+      >
+        Submit registration <span>↗</span>
+      </button>
+      <p>By submitting, you confirm that the information provided is accurate.</p>
+    </div>
+  </form>
+</div>
 {% endblock %}

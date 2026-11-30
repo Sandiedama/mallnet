@@ -1,15 +1,425 @@
-{% extends "base.html" %}{% block title %}Admin Dashboard | MallNet{% endblock %}
+
+{% extends "base.html" %}
+
+{% block title %}Network Overview | MallNet{% endblock %}
+
 {% block content %}
-<div class="dashboard-head"><div><div class="eyebrow">ADMINISTRATOR / CONTROL CENTER</div><h1>Device <span class="cyan">registry.</span></h1><p>Review and manage visitor Wi-Fi registration requests.</p></div><div class="live-tag"><i class="pulse"></i> DATABASE CONNECTED</div></div>
-<div class="stats"><div class="stat"><small>TOTAL DEVICES</small><strong>{{ stats.total }}</strong><span>All records</span></div><div class="stat"><small>PENDING</small><strong>{{ stats.pending }}</strong><span>Awaiting review</span></div><div class="stat"><small>APPROVED</small><strong>{{ stats.approved }}</strong><span>Accepted requests</span></div><div class="stat"><small>REJECTED</small><strong>{{ stats.rejected }}</strong><span>Declined requests</span></div></div>
-<section class="panel table-panel"><div class="table-head"><div><div class="eyebrow">MAC REGISTRY / RECORDS</div><h2>Device requests</h2></div><input id="tableSearch" class="search-input" placeholder="Search visitor, device, MAC..."></div>
-<div class="table-scroll"><table id="deviceTable"><thead><tr><th>VISITOR / DEVICE</th><th>MAC ADDRESS</th><th>SUBMITTED</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
-{% for d in devices %}<tr><td><b>{{ d.visitor_name }}</b><small>{{ d.device_name }}</small></td><td class="mono">{{ d.mac_address }}</td><td>{{ d.created_at }}</td><td><span class="status {{ d.status|lower }}">{{ d.status }}</span></td><td class="actions-cell">
-{% if d.status != 'Approved' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='approve') }}"><button class="mini-btn approve">Approve</button></form>{% endif %}
-{% if d.status != 'Rejected' %}<form method="post" action="{{ url_for('update_device', device_id=d.id, action='reject') }}"><button class="mini-btn reject">Reject</button></form>{% endif %}
-<form method="post" action="{{ url_for('update_device', device_id=d.id, action='delete') }}" onsubmit="return confirm('Delete this device record?')"><button class="mini-btn delete">Delete</button></form>
-</td></tr>{% else %}<tr><td colspan="5" class="empty">No device registrations yet. Submit a test request from the Visitor Portal.</td></tr>{% endfor %}
-</tbody></table></div></section>
-<div class="notice"><b>ACCESS CONTROL NOTE</b><span>Approval updates this prototype's registry. Enforcing Wi-Fi access requires integration with the mall's network access controller or compatible gateway.</span></div>
+<div class="dashboard-topbar">
+  <div>
+    <div class="admin-breadcrumb">NETWORK / OVERVIEW</div>
+    <h1>Network Overview</h1>
+  </div>
+
+  <div class="topbar-meta">
+    <span class="system-pill"><i></i> Monitoring active</span>
+    <time id="dashboardClock" class="dashboard-clock">--:--:--</time>
+  </div>
+</div>
+
+<section class="welcome-panel">
+  <div>
+    <h2>Network Monitoring Center</h2>
+    <p>Monitor registered devices and observed network activity across MallNet.</p>
+  </div>
+  <span class="welcome-mark">⌘</span>
+</section>
+
+<section class="stats-grid admin-stats" aria-label="Registration statistics">
+  <article class="stat-card">
+    <div class="stat-top">
+      <span>TOTAL DEVICES</span>
+      <span class="stat-symbol">▤</span>
+    </div>
+    <strong>{{ stats.total }}</strong>
+    <small>Registered devices</small>
+  </article>
+
+  <article class="stat-card">
+    <div class="stat-top">
+      <span>APPROVED</span>
+      <span class="stat-symbol green">●</span>
+    </div>
+    <strong>{{ stats.approved }}</strong>
+    <small>Authorized records</small>
+  </article>
+
+  <article class="stat-card">
+    <div class="stat-top">
+      <span>PENDING</span>
+      <span class="stat-symbol amber">●</span>
+    </div>
+    <strong>{{ stats.pending }}</strong>
+    <small>Awaiting review</small>
+  </article>
+
+  <article class="stat-card">
+    <div class="stat-top">
+      <span>REJECTED</span>
+      <span class="stat-symbol red">●</span>
+    </div>
+    <strong>{{ stats.rejected }}</strong>
+    <small>Rejected records</small>
+  </article>
+</section>
+
+<section
+  class="network-grid"
+  id="network-monitoring"
+  data-endpoint="{{ url_for('api_network_overview') }}"
+>
+  <article class="admin-card live-card">
+    <div class="card-heading">
+      <div>
+        <h2>Live Connected Devices</h2>
+        <p>Clients currently observed by the Network Agent</p>
+      </div>
+
+      <span class="live-count">
+        <i></i>
+        <strong id="connectedCount">{{ stats.connected }}</strong>
+        ONLINE
+      </span>
+    </div>
+
+    <div class="live-device-list" id="liveDeviceList">
+      {% for device in live_devices %}
+      <div class="live-device-row">
+        <span class="device-indicator"><i></i></span>
+
+        <span class="live-device-info">
+          <strong>{{ device.hostname or 'Unknown device' }}</strong>
+          <small>{{ device.mac_address }}</small>
+        </span>
+
+        <span class="connection-state">Connected</span>
+        <time>{{ device.occurred_at }}</time>
+      </div>
+      {% else %}
+      <div class="network-empty">
+        <span>⌁</span>
+        <strong>No connected devices detected</strong>
+        <small>Devices will appear here when the Network Agent detects a connection.</small>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="card-footnote">
+      Status is derived from the latest recorded event for each MAC address.
+    </div>
+  </article>
+
+  <article class="admin-card events-card">
+    <div class="card-heading">
+      <div>
+        <h2>Recent Network Events</h2>
+        <p>Latest connection activity</p>
+      </div>
+
+      <span class="event-refresh" id="lastUpdated">
+        LIVE · 5S REFRESH
+      </span>
+    </div>
+
+    <div class="event-list" id="recentEventList">
+      {% for event in recent_events %}
+      <div class="event-row">
+        <span class="event-icon {{ event.event }}"><i></i></span>
+
+        <span class="event-info">
+          <strong>{{ event.event|title }}</strong>
+          <small>
+            {{ event.hostname or event.mac_address }} · {{ event.mac_address }}
+          </small>
+        </span>
+
+        <time>{{ event.occurred_at }}</time>
+      </div>
+      {% else %}
+      <div class="network-empty compact">
+        <strong>No network events yet</strong>
+        <small>Connection history will appear here.</small>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+
+<section class="registry-card admin-registry" id="registry">
+  <div class="registry-heading">
+    <div>
+      <div class="admin-section-label">ACCESS MANAGEMENT</div>
+      <h2>Device Registry</h2>
+      <p>Manage registered MAC addresses and approval requests.</p>
+    </div>
+
+    <div class="registry-tools">
+      <label class="table-search">
+        <span>⌕</span>
+        <input
+          id="tableSearch"
+          placeholder="Search records..."
+          aria-label="Search records"
+        >
+      </label>
+
+      <a class="admin-primary-button" href="{{ url_for('register') }}">
+        ＋ Register Device
+      </a>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table id="deviceTable">
+      <thead>
+        <tr>
+          <th>VISITOR / DEVICE</th>
+          <th>MAC ADDRESS</th>
+          <th>SUBMITTED</th>
+          <th>STATUS</th>
+          <th>ACTIONS</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for d in devices %}
+        <tr>
+          <td>
+            <div class="visitor-cell">
+              <span class="visitor-avatar">
+                {{ d.visitor_name[:1]|upper }}
+              </span>
+
+              <span>
+                <strong>{{ d.visitor_name }}</strong>
+                <small>{{ d.device_name }}</small>
+              </span>
+            </div>
+          </td>
+
+          <td class="mono">{{ d.mac_address }}</td>
+          <td class="date-cell">{{ d.created_at }}</td>
+
+          <td>
+            <span class="status-badge {{ d.status|lower }}">
+              <i></i>{{ d.status }}
+            </span>
+          </td>
+
+          <td>
+            <div class="row-actions">
+              {% if d.status != 'Approved' %}
+              <form
+                method="post"
+                action="{{ url_for('update_device', device_id=d.id, action='approve') }}"
+              >
+                <button class="action-button approve-action">
+                  Approve
+                </button>
+              </form>
+              {% endif %}
+
+              {% if d.status != 'Rejected' %}
+              <form
+                method="post"
+                action="{{ url_for('update_device', device_id=d.id, action='reject') }}"
+              >
+                <button class="action-button reject-action">
+                  Reject
+                </button>
+              </form>
+              {% endif %}
+
+              <form
+                method="post"
+                action="{{ url_for('update_device', device_id=d.id, action='delete') }}"
+                onsubmit="return confirm('Delete this device record?')"
+              >
+                <button class="action-button delete-action">
+                  Delete
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+
+        {% else %}
+        <tr>
+          <td colspan="5">
+            <div class="empty-state">
+              <strong>No registrations yet</strong>
+              <small>New visitor requests will appear here.</small>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="registry-footer">
+    <span>{{ devices|length }} REGISTRATION RECORDS</span>
+    <span>
+      Approval updates registration status; network enforcement requires compatible infrastructure.
+    </span>
+  </div>
+</section>
 {% endblock %}
-{% block scripts %}<script>document.getElementById('tableSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#deviceTable tbody tr').forEach(r=>r.style.display=r.innerText.toLowerCase().includes(q)?'':'none')});</script>{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const monitoringSection = document.getElementById('network-monitoring');
+  const endpoint = monitoringSection.dataset.endpoint;
+
+  const liveList = document.getElementById('liveDeviceList');
+  const eventList = document.getElementById('recentEventList');
+  const count = document.getElementById('connectedCount');
+  const updated = document.getElementById('lastUpdated');
+  const clock = document.getElementById('dashboardClock');
+
+  const formatTime = (value) => {
+    if (!value) return '—';
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleString();
+  };
+
+  function renderLive(devices) {
+    count.textContent = devices.length;
+
+    if (!devices.length) {
+      liveList.innerHTML = `
+        <div class="network-empty">
+          <span>⌁</span>
+          <strong>No connected devices detected</strong>
+          <small>
+            Devices will appear here when the Network Agent detects a connection.
+          </small>
+        </div>
+      `;
+      return;
+    }
+
+    liveList.replaceChildren(
+      ...devices.map((device) => {
+        const row = document.createElement('div');
+        row.className = 'live-device-row';
+
+        const indicator = document.createElement('span');
+        indicator.className = 'device-indicator';
+        indicator.innerHTML = '<i></i>';
+
+        const info = document.createElement('span');
+        info.className = 'live-device-info';
+
+        const name = document.createElement('strong');
+        name.textContent = device.hostname || 'Unknown device';
+
+        const mac = document.createElement('small');
+        mac.textContent = device.mac_address;
+
+        info.append(name, mac);
+
+        const state = document.createElement('span');
+        state.className = 'connection-state';
+        state.textContent = 'Connected';
+
+        const time = document.createElement('time');
+        time.textContent = formatTime(device.occurred_at);
+
+        row.append(indicator, info, state, time);
+
+        return row;
+      })
+    );
+  }
+
+  function renderEvents(events) {
+    if (!events.length) {
+      eventList.innerHTML = `
+        <div class="network-empty compact">
+          <strong>No network events yet</strong>
+          <small>Connection history will appear here.</small>
+        </div>
+      `;
+      return;
+    }
+
+    eventList.replaceChildren(
+      ...events.map((event) => {
+        const row = document.createElement('div');
+        row.className = 'event-row';
+
+        const icon = document.createElement('span');
+        icon.className =
+          'event-icon ' +
+          (event.event === 'connected' ? 'connected' : 'disconnected');
+        icon.innerHTML = '<i></i>';
+
+        const info = document.createElement('span');
+        info.className = 'event-info';
+
+        const title = document.createElement('strong');
+        title.textContent =
+          event.event === 'connected' ? 'Connected' : 'Disconnected';
+
+        const detail = document.createElement('small');
+        detail.textContent =
+          (event.hostname || event.mac_address) +
+          ' · ' +
+          event.mac_address;
+
+        info.append(title, detail);
+
+        const time = document.createElement('time');
+        time.textContent = formatTime(event.occurred_at);
+
+        row.append(icon, info, time);
+
+        return row;
+      })
+    );
+  }
+
+  async function refreshNetwork() {
+    try {
+      const response = await fetch(endpoint, {
+        headers: {
+          Accept: 'application/json'
+        },
+        cache: 'no-store'
+      });
+
+      if (!response.ok) {
+        throw new Error('Network overview request failed');
+      }
+
+      const data = await response.json();
+
+      renderLive(data.live_devices || []);
+      renderEvents(data.recent_events || []);
+
+      updated.textContent =
+        'UPDATED ' + new Date().toLocaleTimeString();
+
+    } catch (error) {
+      console.error('Network refresh error:', error);
+      updated.textContent = 'UPDATE FAILED';
+    }
+  }
+
+  function tick() {
+    clock.textContent = new Date().toLocaleTimeString();
+  }
+
+  tick();
+  refreshNetwork();
+
+  window.setInterval(tick, 1000);
+  window.setInterval(refreshNetwork, 5000);
+})();
+</script>
+{% endblock %}
