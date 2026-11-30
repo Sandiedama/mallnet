@@ -26,4 +26,22 @@
     <div class="visual-decoration">MALLNET / 01</div>
   </div>
 </section>
+
+<section class="section-block">
+  <div class="section-heading">
+    <div><div class="eyebrow">HOW IT WORKS</div><h2>Three steps. One clear process.</h2></div>
+    <p>From submitting device details to receiving an approval decision.</p>
+  </div>
+  <div class="steps-grid">
+    <article class="step-card"><div class="step-number">01</div><div class="step-icon">＋</div><h3>Register your device</h3><p>Enter your name, device name, and Wi-Fi MAC address to submit a request.</p><span class="step-link">VISITOR PORTAL</span></article>
+    <article class="step-card"><div class="step-number">02</div><div class="step-icon">⌕</div><h3>Admin review</h3><p>An administrator reviews the submitted information and makes an access decision.</p><span class="step-link">ADMIN REVIEW</span></article>
+    <article class="step-card"><div class="step-number">03</div><div class="step-icon">✓</div><h3>Check your status</h3><p>Use the same MAC address to see whether your request is pending, approved, or rejected.</p><span class="step-link">STATUS TRACKING</span></article>
+  </div>
+</section>
+
+<section class="portal-strip">
+  <div><div class="eyebrow">NEED TO MANAGE REQUESTS?</div><h2>Administrator workspace</h2><p>Review incoming device registrations and manage their approval status.</p></div>
+  <a class="button button-dark" href="{{ url_for('admin_login') }}">Go to admin portal <span>↗</span></a>
+</section>
+<div class="prototype-note"><span class="note-icon">i</span><p><strong>Prototype notice</strong> This portal demonstrates device registration and approval management. It does not directly connect to or enforce access on a physical Wi-Fi network.</p></div>
 {% endblock %}
