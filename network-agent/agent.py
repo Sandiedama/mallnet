@@ -1,13 +1,32 @@
+"""MallNet Network Agent.
 
-import subprocess
+Watches the Windows Mobile Hotspot for connected clients and reports
+connect / disconnect events to the MallNet Flask backend.
+
+Detection is deliberately two-source:
+
+  1. The Windows Tethering API (WinRT) gives the authoritative list of MAC
+     addresses currently associated with the hotspot. It does not expose IP
+     addresses.
+  2. The Windows neighbour table (Get-NetNeighbor) gives MAC -> IPv4 mapping
+     for the hotspot interface. Entries may be missing, so IP is optional.
+
+Nothing here fabricates data. If a MAC has no known IP or hostname, the event
+is still sent with an empty value.
+"""
+
 import json
-import time
 import os
 import re
-import requests
+import subprocess
+import sys
+import time
+import uuid
 
 from datetime import datetime, timezone
 from pathlib import Path
+
+import requests
 from dotenv import load_dotenv
 
 # ==========================================
@@ -17,169 +36,379 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
-POLL_INTERVAL = 3
+AGENT_VERSION = "0.7"
 
-API_URL = os.getenv(
+POLL_INTERVAL = int(os.getenv("AGENT_POLL_INTERVAL", "3"))
+HEARTBEAT_INTERVAL = int(os.getenv("AGENT_HEARTBEAT_INTERVAL", "10"))
+REPORT_INTERVAL_MULTIPLE = max(1, HEARTBEAT_INTERVAL // POLL_INTERVAL)
+
+API_BASE = os.getenv(
     "MALLNET_API_URL",
     "http://127.0.0.1:5000/api/network-events"
 ).strip()
 
+# Allow either a full event URL or a server base URL.
+if API_BASE.endswith("/api/network-events"):
+    API_ROOT = API_BASE[: -len("/api/network-events")]
+else:
+    API_ROOT = API_BASE.rstrip("/")
+    API_BASE = API_ROOT + "/api/network-events"
+
+HEARTBEAT_URL = API_ROOT + "/api/agent/heartbeat"
+
 NETWORK_AGENT_TOKEN = os.getenv("NETWORK_AGENT_TOKEN")
+
+ICS_DEFAULT_IP = "192.168.137.1"
+
+# Events queued while the backend is unreachable are kept here, bounded so a
+# long outage cannot exhaust memory.
+MAX_PENDING_EVENTS = 500
+
+# If an event cannot be delivered after this long, drop it rather than replay
+# stale state that no longer reflects reality.
+MAX_EVENT_AGE_SECONDS = 6 * 3600
+
+MAC_RE = re.compile(r"^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$")
 
 previous_devices = {}
 pending_events = []
 
 
 # ==========================================
-# IP EXTRACTION
+# LOGGING
 # ==========================================
 
-def extract_ip(hostnames):
-    if not hostnames:
-        return ""
-
-    matches = re.findall(
-        r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
-        hostnames
-    )
-
-    for candidate in matches:
-        parts = candidate.split(".")
-        if all(0 <= int(part) <= 255 for part in parts):
-            if not candidate.startswith("127."):
-                return candidate
-
-    return ""
+def log(message):
+    stamp = datetime.now().strftime("%H:%M:%S")
+    print(f"{stamp} {message}", flush=True)
 
 
 # ==========================================
-# WINDOWS TETHERING API
+# POWERSHELL HELPERS
 # ==========================================
 
-def get_connected_devices():
-    powershell_script = r"""
-$profile = [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType = WindowsRuntime]::GetInternetConnectionProfile()
-
-if ($null -eq $profile) {
-    exit 0
-}
-
-$manager = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType = WindowsRuntime]::CreateFromConnectionProfile($profile)
-
-$manager.GetTetheringClients() | ForEach-Object {
-    [PSCustomObject]@{
-        MAC = $_.MacAddress
-        Hostnames = (($_.HostNames | ForEach-Object { $_.CanonicalName }) -join ", ")
-    }
-} | ConvertTo-Json -Compress
-"""
-
+def run_powershell(script, timeout=15):
+    """Run a PowerShell script and return stdout, or None on failure."""
     try:
         result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", powershell_script],
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True,
             text=True,
-            timeout=15
+            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
         )
     except subprocess.TimeoutExpired:
-        print("[ERROR] Windows Tethering API timed out.")
+        log("[WARN] PowerShell timed out")
+        return None
+    except OSError as error:
+        log(f"[ERROR] Could not run PowerShell: {error}")
         return None
 
     if result.returncode != 0:
-        print("[ERROR] Failed to query Windows Tethering API")
-        if result.stderr.strip():
-            print(result.stderr.strip())
+        detail = (result.stderr or "").strip()
+        log(f"[WARN] PowerShell exited {result.returncode}: {detail[:200]}")
         return None
 
-    output = result.stdout.strip()
+    return result.stdout.strip()
 
+
+# ==========================================
+# HOTSPOT / TETHERING STATE
+# ==========================================
+
+TETHERING_SCRIPT = r"""
+try {
+    $profile = [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType = WindowsRuntime]::GetInternetConnectionProfile()
+} catch {
+    Write-Output '{"error":"profile"}'
+    exit 0
+}
+
+if ($null -eq $profile) {
+    Write-Output '{"error":"no_profile"}'
+    exit 0
+}
+
+try {
+    $manager = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType = WindowsRuntime]::CreateFromConnectionProfile($profile)
+} catch {
+    Write-Output '{"error":"no_manager"}'
+    exit 0
+}
+
+$state = $manager.TetheringOperationalState.ToString()
+
+$clients = @()
+try {
+    foreach ($c in $manager.GetTetheringClients()) {
+        $hosts = @()
+        foreach ($h in $c.HostNames) {
+            if ($h.CanonicalName) { $hosts += $h.CanonicalName }
+        }
+        $clients += [PSCustomObject]@{
+            MAC = $c.MacAddress
+            Hostnames = $hosts
+        }
+    }
+} catch {
+}
+
+$result = [PSCustomObject]@{
+    state = $state
+    max_clients = $manager.MaxClientCount
+    clients = $clients
+}
+
+$result | ConvertTo-Json -Compress -Depth 5
+"""
+
+
+def get_hotspot_state():
+    """Return (state, clients, max_clients).
+
+    state is one of: On, Off, Unavailable, Unknown.
+    clients is a dict keyed by normalised MAC with hostname info.
+    """
+    output = run_powershell(TETHERING_SCRIPT)
+    if output is None:
+        return "Unavailable", {}, None
+
+    try:
+        data = json.loads(output)
+    except json.JSONDecodeError:
+        log("[WARN] Tethering API returned invalid JSON")
+        return "Unavailable", {}, None
+
+    if not isinstance(data, dict):
+        return "Unavailable", {}, None
+
+    if data.get("error"):
+        return "Unavailable", {}, None
+
+    state = str(data.get("state") or "").strip()
+    if state.lower() == "on":
+        state = "On"
+    elif state.lower() == "off":
+        state = "Off"
+    else:
+        state = "Unavailable"
+
+    max_clients = data.get("max_clients")
+    if not isinstance(max_clients, int):
+        max_clients = None
+
+    clients = {}
+    raw_clients = data.get("clients") or []
+    if isinstance(raw_clients, dict):
+        raw_clients = [raw_clients]
+
+    for item in raw_clients:
+        if not isinstance(item, dict):
+            continue
+        mac = normalise_mac(item.get("MAC"))
+        if not mac:
+            continue
+
+        hostnames = item.get("Hostnames") or []
+        if isinstance(hostnames, str):
+            hostnames = [hostnames]
+
+        hostname = ""
+        for candidate in hostnames:
+            candidate = str(candidate or "").strip()
+            if candidate:
+                hostname = candidate
+                break
+
+        clients[mac] = {"mac_address": mac, "hostname": hostname[:120]}
+
+    return state, clients, max_clients
+
+
+# ==========================================
+# MAC / IP NORMALISATION
+# ==========================================
+
+def normalise_mac(value):
+    """Return AA:BB:CC:DD:EE:FF or '' for anything unusable."""
+    mac = str(value or "").strip().upper().replace("-", ":")
+    return mac if MAC_RE.match(mac) else ""
+
+
+NEIGHBOUR_SCRIPT = r"""
+try {
+    $rows = Get-NetNeighbor -AddressFamily IPv4 -ErrorAction Stop |
+        Where-Object {
+            $_.State -in @('Reachable','Stale','Delay','Probe','Permanent') -and
+            $_.LinkLayerAddress -and
+            $_.LinkLayerAddress -ne 'FF-FF-FF-FF-FF-FF' -and
+            $_.LinkLayerAddress -ne '00-00-00-00-00-00' -and
+            $_.IPAddress -notlike '224.*' -and
+            $_.IPAddress -notlike '239.*' -and
+            $_.IPAddress -ne '255.255.255.255'
+        } |
+        Select-Object IPAddress, LinkLayerAddress, InterfaceIndex
+    $rows | ConvertTo-Json -Compress -Depth 3
+} catch {
+    Write-Output '[]'
+}
+"""
+
+
+def get_neighbour_map():
+    """Return {MAC: IPv4} from the Windows neighbour table."""
+    output = run_powershell(NEIGHBOUR_SCRIPT)
     if not output:
         return {}
 
     try:
-        records = json.loads(output)
+        data = json.loads(output)
     except json.JSONDecodeError:
-        print("[ERROR] Invalid JSON returned by PowerShell")
-        return None
+        log("[WARN] Neighbour table returned invalid JSON")
+        return {}
 
-    if isinstance(records, dict):
-        records = [records]
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list):
+        return {}
 
-    devices = {}
-
-    for item in records:
-        mac = str(item.get("MAC") or "").strip().lower()
-        hostname = str(item.get("Hostnames") or "").strip()
-
-        if not mac:
+    mapping = {}
+    for row in data:
+        if not isinstance(row, dict):
             continue
+        mac = normalise_mac(row.get("LinkLayerAddress"))
+        ip = str(row.get("IPAddress") or "").strip()
+        if not mac or not ip:
+            continue
+        if ip.startswith("127.") or ip.startswith("169.254."):
+            continue
+        # Keep the first sighting; later duplicates are usually stale entries.
+        mapping.setdefault(mac, ip)
 
-        devices[mac] = {
-            "mac_address": mac,
-            "hostname": hostname,
-            "ip_address": extract_ip(hostname)
-        }
+    return mapping
 
-    return devices
+
+def get_hotspot_interface_ip():
+    """Best-effort discovery of the ICS hotspot address on this host."""
+    script = (
+        "try { Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | "
+        "Where-Object { $_.IPAddress -like '192.168.137.*' } | "
+        "Select-Object -First 1 -ExpandProperty IPAddress } catch { }"
+    )
+    output = run_powershell(script, timeout=10)
+    if not output:
+        return None
+    candidate = output.strip().splitlines()[0].strip()
+    return candidate or None
 
 
 # ==========================================
-# EVENT MANAGEMENT
+# EVENT CONSTRUCTION
 # ==========================================
 
-def create_event(event_type, device):
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def create_event(event_type, device, state):
+    """Build the event payload. Never invents IP or hostname."""
     return {
         "event": event_type,
+        "event_id": str(uuid.uuid4()),
         "mac_address": device["mac_address"],
-        "hostname": device["hostname"],
-        "ip_address": device.get("ip_address", ""),
-        "timestamp": datetime.now(timezone.utc).isoformat()
+        "hostname": device.get("hostname") or "",
+        "ip_address": device.get("ip_address") or "",
+        "timestamp": now_iso(),
+        "agent_version": AGENT_VERSION,
+        "status": state,
     }
-
-
-def print_event(event):
-    print(json.dumps(event, indent=4))
 
 
 # ==========================================
 # API COMMUNICATION
 # ==========================================
 
-def send_event(event):
-    headers = {
+def headers():
+    return {
         "Authorization": f"Bearer {NETWORK_AGENT_TOKEN}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+    }
+
+
+def send_event(event):
+    """Send one event. Returns True only if the backend accepted it."""
+    payload = {k: v for k, v in event.items() if k not in ("agent_version", "status")}
+
+    try:
+        response = requests.post(
+            API_BASE,
+            json=payload,
+            headers=headers(),
+            timeout=15,
+        )
+    except requests.RequestException as error:
+        log(f"[WARN] Backend unreachable: {error}")
+        return False
+
+    if response.ok:
+        detail = ""
+        try:
+            body = response.json()
+            if body.get("duplicate"):
+                detail = " (duplicate)"
+            elif body.get("redundant"):
+                detail = " (redundant)"
+        except ValueError:
+            pass
+
+        ip = event.get("ip_address") or "IP unavailable"
+        log(f"[SENT] {event['event']:<12} {event['mac_address']} {ip}{detail}")
+        return True
+
+    # A rejection is permanent: retrying the same payload will not help.
+    if 400 <= response.status_code < 500 and response.status_code != 429:
+        log(
+            f"[ERROR] Rejected {response.status_code}: "
+            f"{response.text[:200]} (dropped)"
+        )
+        return True
+
+    log(f"[WARN] Backend error {response.status_code}; will retry")
+    return False
+
+
+def send_heartbeat(hotspot_state, clients, max_clients):
+    payload = {
+        "agent_version": AGENT_VERSION,
+        "detection_source": "Windows Mobile Hotspot + neighbour table",
+        "hotspot_state": hotspot_state.lower(),
+        "client_count": len(clients) if hotspot_state == "On" else 0,
+        "status": "",
+        "timestamp": now_iso(),
     }
 
     try:
         response = requests.post(
-            API_URL,
-            json=event,
-            headers=headers,
-            timeout=15
+            HEARTBEAT_URL,
+            json=payload,
+            headers=headers(),
+            timeout=10,
         )
-
-        if response.ok:
-            ip = event.get("ip_address") or "IP unavailable"
-            print(
-                f"[SENT] {event['event']} - "
-                f"{event['mac_address']} - {ip}"
-            )
-            return True
-
-        print(
-            f"[ERROR] API returned {response.status_code}: "
-            f"{response.text}"
-        )
+    except requests.RequestException:
         return False
 
-    except requests.RequestException as error:
-        print(f"[ERROR] Failed to send event: {error}")
-        return False
+    if not response.ok:
+        log(f"[WARN] Heartbeat rejected: {response.status_code}")
+    return response.ok
 
 
 def queue_event(event):
     pending_events.append(event)
+    if len(pending_events) > MAX_PENDING_EVENTS:
+        dropped = len(pending_events) - MAX_PENDING_EVENTS
+        del pending_events[:dropped]
+        log(f"[WARN] Queue full; dropped {dropped} oldest event(s)")
 
 
 def retry_pending_events():
@@ -189,10 +418,19 @@ def retry_pending_events():
         return
 
     remaining = []
+    cutoff = time.time() - MAX_EVENT_AGE_SECONDS
 
     for event in pending_events:
+        sent_at = event.get("_queued_at", time.time())
+        if sent_at < cutoff:
+            log(f"[WARN] Dropping expired event for {event['mac_address']}")
+            continue
+
         if not send_event(event):
             remaining.append(event)
+
+    if remaining and len(remaining) != len(pending_events):
+        log(f"[QUEUE] {len(remaining)} event(s) still pending")
 
     pending_events = remaining
 
@@ -201,56 +439,93 @@ def retry_pending_events():
 # MONITORING
 # ==========================================
 
+def report(event):
+    """Send an event, queueing it for retry on failure."""
+    if not send_event(event):
+        event["_queued_at"] = time.time()
+        queue_event(event)
+
+
 def monitor():
     global previous_devices
 
     if not NETWORK_AGENT_TOKEN:
-        print("[ERROR] NETWORK_AGENT_TOKEN not found in .env")
-        return
+        log("[ERROR] NETWORK_AGENT_TOKEN not found in .env; cannot authenticate.")
+        return 1
 
-    print("MallNet Network Agent v0.6")
-    print("Detection source: Windows Tethering API")
-    print(f"API endpoint: {API_URL}")
-    print(f"Polling interval: {POLL_INTERVAL} seconds")
-    print("Press Ctrl+C to stop.\n")
+    log(f"MallNet Network Agent v{AGENT_VERSION}")
+    log("Detection source: Windows Mobile Hotspot (Tethering API) + neighbour table")
+    log(f"Event endpoint: {API_BASE}")
+    log(f"Heartbeat endpoint: {HEARTBEAT_URL}")
+    log(f"Poll interval: {POLL_INTERVAL}s | Heartbeat: {HEARTBEAT_INTERVAL}s")
+
+    interface_ip = get_hotspot_interface_ip()
+    if interface_ip:
+        log(f"Hotspot interface address: {interface_ip}")
+    else:
+        log("Hotspot interface address: not detected (hotspot may be off)")
+
+    log("Press Ctrl+C to stop.\n")
+
+    cycle = 0
+    last_state = None
 
     while True:
         retry_pending_events()
 
-        current_devices = get_connected_devices()
+        hotspot_state, clients, max_clients = get_hotspot_state()
 
-        if current_devices is None:
-            time.sleep(POLL_INTERVAL)
-            continue
+        if hotspot_state != last_state:
+            log(f"[STATE] Hotspot is now {hotspot_state}")
+            last_state = hotspot_state
 
-        for mac, device in current_devices.items():
-            if mac not in previous_devices:
-                event = create_event("connected", device)
-                print_event(event)
+        if hotspot_state == "Off" or hotspot_state == "Unavailable":
+            # Nothing is observable. Report every previously-seen client as
+            # disconnected so the dashboard does not show ghosts.
+            for mac, device in previous_devices.items():
+                event = create_event("disconnected", device, hotspot_state)
+                report(event)
+            previous_devices = {}
 
-                if not send_event(event):
-                    queue_event(event)
+        elif hotspot_state == "On":
+            neighbour_map = get_neighbour_map()
+            current = {}
 
-            elif (
-                device.get("ip_address")
-                and device.get("ip_address") != previous_devices[mac].get("ip_address")
-            ):
-                # Send a fresh connected event if the client's IP changes.
-                event = create_event("connected", device)
-                print_event(event)
+            for mac, client in clients.items():
+                ip_address = neighbour_map.get(mac, "")
+                current[mac] = {
+                    "mac_address": mac,
+                    "hostname": client.get("hostname") or "",
+                    "ip_address": ip_address,
+                }
 
-                if not send_event(event):
-                    queue_event(event)
+            for mac, device in current.items():
+                previous = previous_devices.get(mac)
 
-        for mac, device in previous_devices.items():
-            if mac not in current_devices:
-                event = create_event("disconnected", device)
-                print_event(event)
+                if previous is None:
+                    report(create_event("connected", device, hotspot_state))
+                    continue
 
-                if not send_event(event):
-                    queue_event(event)
+                # IP can change mid-session (DHCP renewal). Only re-announce
+                # when we actually have a new, non-empty address.
+                if (
+                    device["ip_address"]
+                    and previous.get("ip_address")
+                    and device["ip_address"] != previous["ip_address"]
+                ):
+                    log(f"[INFO] {mac} moved {previous['ip_address']} -> {device['ip_address']}")
+                    report(create_event("connected", device, hotspot_state))
 
-        previous_devices = current_devices.copy()
+            for mac, device in previous_devices.items():
+                if mac not in current:
+                    report(create_event("disconnected", device, hotspot_state))
+
+            previous_devices = current
+
+        cycle += 1
+        if cycle % REPORT_INTERVAL_MULTIPLE == 0 or cycle == 1:
+            send_heartbeat(hotspot_state, clients, max_clients)
+
         time.sleep(POLL_INTERVAL)
 
 
@@ -258,8 +533,13 @@ def monitor():
 # ENTRY POINT
 # ==========================================
 
-if __name__ == "__main__":
+def main():
     try:
-        monitor()
+        return monitor() or 0
     except KeyboardInterrupt:
-        print("\nAgent stopped.")
+        log("Agent stopped.")
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

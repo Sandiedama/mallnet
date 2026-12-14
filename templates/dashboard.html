@@ -11,7 +11,19 @@
   </div>
 
   <div class="topbar-meta">
-    <span class="system-pill"><i></i> Monitoring active</span>
+    <span
+      class="system-pill state-{{ agent.state }}"
+      id="agentPill"
+      title="{{ agent.last_error or 'Network Agent heartbeat' }}"
+    >
+      <i></i>
+      <span id="agentPillText">
+        {% if agent.state == 'online' %}Agent online
+        {% elif agent.state == 'stale' %}Agent stale
+        {% elif agent.state == 'not_configured' %}Agent not configured
+        {% else %}Agent offline{% endif %}
+      </span>
+    </span>
     <time id="dashboardClock" class="dashboard-clock">--:--:--</time>
   </div>
 </div>
@@ -22,6 +34,42 @@
     <p>Monitor registered devices and observed network activity across MallNet.</p>
   </div>
   <span class="welcome-mark">⌘</span>
+</section>
+
+<section class="status-strip" id="systemStatus">
+  <article class="status-chip" data-state="{{ agent.state }}">
+    <span class="status-chip-label">NETWORK AGENT</span>
+    <strong>
+      {% if agent.state == 'online' %}Online
+      {% elif agent.state == 'stale' %}Stale
+      {% elif agent.state == 'not_configured' %}Not configured
+      {% else %}Offline{% endif %}
+    </strong>
+    <small>
+      {% if agent.last_seen_at %}Last seen {{ agent.age_seconds }}s ago
+      {% else %}Never reported{% endif %}
+    </small>
+  </article>
+
+  <article class="status-chip" data-state="{{ agent.hotspot_state }}">
+    <span class="status-chip-label">WINDOWS HOTSPOT</span>
+    <strong>
+      {% if agent.hotspot_state == 'on' %}On
+      {% elif agent.hotspot_state == 'off' %}Off
+      {% elif agent.hotspot_state == 'unavailable' %}Unavailable
+      {% else %}Unknown{% endif %}
+    </strong>
+    <small>
+      {% if agent.client_count is not none %}{{ agent.client_count }} client(s) reported
+      {% else %}No report yet{% endif %}
+    </small>
+  </article>
+
+  <article class="status-chip" data-state="{{ 'available' if detection.available else 'unavailable' }}">
+    <span class="status-chip-label">AUTO DETECTION</span>
+    <strong>{{ 'Available' if detection.available else 'Not available' }}</strong>
+    <small>{{ detection.reason or 'Devices are detected automatically.' }}</small>
+  </article>
 </section>
 
 <section class="stats-grid admin-stats" aria-label="Registration statistics">
@@ -88,7 +136,10 @@
 
         <span class="live-device-info">
           <strong>{{ device.hostname or 'Unknown device' }}</strong>
-          <small>{{ device.mac_address }}</small>
+          <small>
+            {{ device.mac_address }}
+            {% if device.ip_address %} · {{ device.ip_address }}{% endif %}
+          </small>
         </span>
 
         <span class="connection-state">Connected</span>
@@ -97,8 +148,23 @@
       {% else %}
       <div class="network-empty">
         <span>⌁</span>
-        <strong>No connected devices detected</strong>
-        <small>Devices will appear here when the Network Agent detects a connection.</small>
+        <strong>
+          {% if agent.hotspot_state == 'on' %}No hotspot clients detected
+          {% elif agent.hotspot_state == 'off' %}Windows hotspot is off
+          {% elif agent.state != 'online' %}Network Agent is not reporting
+          {% else %}No connected devices detected{% endif %}
+        </strong>
+        <small>
+          {% if agent.hotspot_state == 'on' %}
+            Clients will appear here when the Network Agent observes a connection.
+          {% elif agent.hotspot_state == 'off' %}
+            Turn on Windows Mobile Hotspot, then start the Network Agent.
+          {% elif agent.state != 'online' %}
+            Start the Network Agent on the host laptop to enable automatic detection.
+          {% else %}
+            Devices will appear here when the Network Agent detects a connection.
+          {% endif %}
+        </small>
       </div>
       {% endfor %}
     </div>
@@ -319,7 +385,8 @@
         name.textContent = device.hostname || 'Unknown device';
 
         const mac = document.createElement('small');
-        mac.textContent = device.mac_address;
+        const ipText = device.ip_address ? ` · ${device.ip_address}` : '';
+        mac.textContent = device.mac_address + ipText;
 
         info.append(name, mac);
 
@@ -384,6 +451,77 @@
     );
   }
 
+  const AGENT_LABELS = {
+    online: 'Agent online',
+    stale: 'Agent stale',
+    not_configured: 'Agent not configured',
+    not_available: 'Agent offline'
+  };
+
+  const HOTSPOT_LABELS = {
+    on: 'On',
+    off: 'Off',
+    unavailable: 'Unavailable',
+    unknown: 'Unknown'
+  };
+
+  function renderAgent(agent) {
+    const pill = document.getElementById('agentPill');
+    const text = document.getElementById('agentPillText');
+
+    if (pill) {
+      pill.classList.remove(
+        'state-online',
+        'state-stale',
+        'state-not_configured',
+        'state-not_available'
+      );
+      pill.classList.add('state-' + (agent.state || 'not_available'));
+    }
+
+    if (text) {
+      text.textContent = AGENT_LABELS[agent.state] || 'Agent offline';
+    }
+
+    const chips = document.querySelectorAll('#systemStatus .status-chip');
+    if (chips.length >= 3) {
+      const agentChip = chips[0];
+      agentChip.dataset.state = agent.state || 'not_available';
+      agentChip.querySelector('strong').textContent =
+        agent.state === 'online' ? 'Online'
+          : agent.state === 'stale' ? 'Stale'
+          : agent.state === 'not_configured' ? 'Not configured'
+          : 'Offline';
+      agentChip.querySelector('small').textContent =
+        agent.last_seen_at
+          ? `Last seen ${agent.age_seconds ?? '?'}s ago`
+          : 'Never reported';
+
+      const hotspotChip = chips[1];
+      const hotspot = agent.hotspot_state || 'unknown';
+      hotspotChip.dataset.state = hotspot;
+      hotspotChip.querySelector('strong').textContent =
+        HOTSPOT_LABELS[hotspot] || 'Unknown';
+      hotspotChip.querySelector('small').textContent =
+        agent.client_count != null
+          ? `${agent.client_count} client(s) reported`
+          : 'No report yet';
+    }
+  }
+
+  function renderDetection(detection) {
+    const chips = document.querySelectorAll('#systemStatus .status-chip');
+    if (chips.length < 3) return;
+
+    const chip = chips[2];
+    const available = Boolean(detection.available);
+    chip.dataset.state = available ? 'available' : 'unavailable';
+    chip.querySelector('strong').textContent =
+      available ? 'Available' : 'Not available';
+    chip.querySelector('small').textContent =
+      detection.reason || 'Devices are detected automatically.';
+  }
+
   async function refreshNetwork() {
     try {
       const response = await fetch(endpoint, {
@@ -401,6 +539,8 @@
 
       renderLive(data.live_devices || []);
       renderEvents(data.recent_events || []);
+      renderAgent(data.agent || {});
+      renderDetection(data.detection || {});
 
       updated.textContent =
         'UPDATED ' + new Date().toLocaleTimeString();

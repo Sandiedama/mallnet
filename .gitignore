@@ -7,6 +7,7 @@ venv/
 *.db
 *.sqlite
 *.sqlite3
+*.db.*
 
 # Secrets
 .env

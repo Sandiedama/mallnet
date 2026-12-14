@@ -46,18 +46,40 @@ if (registerForm && macInput && detectionStatus) {
   let isDetected = false;
   let isChecking = false;
 
-  const updateDetection = (detected, message) => {
+  // Manual entry is a first-class path, not a failure state. It unlocks
+  // whenever the agent cannot confirm this device.
+  const setManualMode = (enabled, placeholder) => {
+    macInput.readOnly = !enabled;
+    macInput.placeholder = placeholder;
+
+    if (enabled) {
+      macInput.value = macInput.value || "";
+    }
+  };
+
+  const updateDetection = (detected, message, manualMode) => {
     isDetected = detected;
 
     detectionStatus.textContent = message;
 
+    if (manualMode) {
+      setManualMode(true, "AA:BB:CC:11:22:33");
+    } else {
+      setManualMode(false, "Detecting your device...");
+    }
+
     if (registerSubmit) {
-      registerSubmit.disabled = !detected;
+      registerSubmit.disabled = false;
     }
   };
 
   const detectDevice = async () => {
     if (isChecking || !detectUrl) return;
+
+    // Never fight the user while they are typing a manual MAC address.
+    if (macInput.readOnly === false && macInput.value) {
+      return;
+    }
 
     isChecking = true;
 
@@ -81,22 +103,25 @@ if (registerForm && macInput && detectionStatus) {
 
         updateDetection(
           true,
-          `Device detected successfully. IP: ${data.ip_address}`
+          `Device detected successfully. IP: ${data.ip_address}`,
+          false
         );
       } else {
-        macInput.value = "";
+        const reason =
+          (data.detection && data.detection.reason) ||
+          "Automatic detection is not available.";
 
         updateDetection(
           false,
-          "Device not detected yet. Make sure you are connected to MallNet Wi-Fi."
+          `${reason} Enter your MAC address manually.`,
+          true
         );
       }
     } catch (error) {
-      macInput.value = "";
-
       updateDetection(
         false,
-        "Unable to contact MallNet server. Retrying..."
+        "Unable to reach the MallNet server. Enter your MAC address manually.",
+        true
       );
 
       console.error("[MallNet] MAC detection error:", error);
@@ -106,11 +131,17 @@ if (registerForm && macInput && detectionStatus) {
   };
 
   registerForm.addEventListener("submit", (event) => {
-    if (!isDetected || !macInput.value) {
+    const value = macInput.value.trim().toUpperCase();
+    const valid = /^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$/.test(value);
+
+    if (!valid) {
       event.preventDefault();
+      macInput.value = value;
+
       updateDetection(
         false,
-        "Your device must be detected before registration."
+        "Enter a valid MAC address, for example AA:BB:CC:11:22:33.",
+        true
       );
     }
   });
@@ -124,9 +155,28 @@ if (registerForm && macInput && detectionStatus) {
 // NORMALIZE MAC ADDRESS INPUT
 // ==========================================
 
-macInput?.addEventListener("input", () => {
-  macInput.value = macInput.value.toUpperCase();
-});
+if (macInput) {
+  macInput.addEventListener("input", () => {
+    const cleaned = macInput.value
+      .toUpperCase()
+      .replace(/[^0-9A-F:]/g, "");
+
+    if (cleaned !== macInput.value) {
+      macInput.value = cleaned;
+    }
+  });
+
+  macInput.addEventListener("blur", () => {
+    let value = macInput.value.trim().toUpperCase().replace(/-/g, ":");
+
+    // Accept a bare 12-character MAC and insert separators.
+    if (/^[0-9A-F]{12}$/.test(value)) {
+      value = value.match(/.{2}/g).join(":");
+    }
+
+    macInput.value = value;
+  });
+}
 
 
 // ==========================================

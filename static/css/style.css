@@ -655,3 +655,87 @@ input, .table-search { border-radius: 7px; }
   .admin-nav a:hover,
   .admin-nav a.active { color: #fff; background: rgba(74, 123, 222, .2); }
 }
+
+/* ==========================================
+   SYSTEM STATUS INDICATORS
+   Distinguishes DETECTED / CONNECTED /
+   SIMULATED / NOT AVAILABLE states.
+   ========================================== */
+
+.status-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 21px;
+}
+
+.status-chip {
+  --chip-color: #8a97a9;
+  --chip-bg: #f4f6fa;
+  --chip-border: #e4eaf2;
+
+  padding: 15px 18px;
+  border: 1px solid var(--chip-border);
+  border-left: 3px solid var(--chip-color);
+  border-radius: 10px;
+  background: var(--chip-bg);
+  display: grid;
+  gap: 3px;
+}
+
+.status-chip[data-state="online"],
+.status-chip[data-state="on"],
+.status-chip[data-state="available"] {
+  --chip-color: #21845f;
+  --chip-bg: #eaf6f0;
+  --chip-border: #d5eddf;
+}
+
+.status-chip[data-state="stale"] {
+  --chip-color: #a66a12;
+  --chip-bg: #fff5e4;
+  --chip-border: #f1e5cb;
+}
+
+.status-chip[data-state="not_available"],
+.status-chip[data-state="off"] {
+  --chip-color: #7c899b;
+  --chip-bg: #f4f6fa;
+  --chip-border: #e4eaf2;
+}
+
+.status-chip[data-state="not_configured"],
+.status-chip[data-state="unavailable"] {
+  --chip-color: #bb4b58;
+  --chip-bg: #fff0f1;
+  --chip-border: #f0d5d9;
+}
+
+.status-chip-label {
+  color: var(--muted);
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: .8px;
+}
+
+.status-chip strong {
+  color: var(--chip-color);
+  font: 700 17px Manrope, sans-serif;
+  letter-spacing: -.3px;
+}
+
+.status-chip small {
+  color: var(--ink-soft);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.system-pill.state-stale { color: #a66a12; background: #fff5e4; border-color: #f1e5cb; }
+.system-pill.state-stale i { background: #e09a2b; }
+.system-pill.state-not_configured,
+.system-pill.state-not_available { color: #bb4b58; background: #fff0f1; border-color: #f0d5d9; }
+.system-pill.state-not_configured i,
+.system-pill.state-not_available i { background: #d4535f; }
+
+@media (max-width: 760px) {
+  .status-strip { grid-template-columns: 1fr; }
+}
